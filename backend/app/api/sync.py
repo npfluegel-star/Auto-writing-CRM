@@ -35,3 +35,27 @@ async def watch_gmail(
     )
     await session.commit()
     return {"enqueued": "gmail.watch", "job_id": str(job.id)}
+
+
+@router.post("/calendar")
+async def sync_calendar(
+    user: AppUser = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    job = await queue.enqueue(
+        session, type="calendar.sync", payload={"user_id": str(user.id)}, workspace_id=user.workspace_id
+    )
+    await session.commit()
+    return {"enqueued": "calendar.sync", "job_id": str(job.id)}
+
+
+@router.post("/calendar/watch")
+async def watch_calendar(
+    user: AppUser = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    job = await queue.enqueue(
+        session, type="calendar.watch", payload={"user_id": str(user.id)}, workspace_id=user.workspace_id
+    )
+    await session.commit()
+    return {"enqueued": "calendar.watch", "job_id": str(job.id)}

@@ -59,5 +59,11 @@ python -m app.jobs.worker      # worker (separate shell)
   (deterministic email/domain anchoring) → `write` (interaction + participants + action
   items, with raw backpointers); and a minimal people/profile UI.
 
-Subsequent phases — calendar ingest, meetings via Recall, resolution hardening (Splink +
-merge-confirm UI), and intelligence/surfacing — build on this spine.
+- **Phase 3 — Calendar ingest** ✅ Google Calendar on the same cursor-first model:
+  `syncToken` engine (full-sync bootstrap + incremental `events.list` with 410 → full-resync
+  recovery) plus push channels and the cron backstop/renewal; events upsert into the raw
+  layer, and organizer + attendees resolve into people/orgs as `meeting` interactions —
+  the attendee set being the candidate pool for Phase 4 transcript-speaker resolution.
+
+Subsequent phases — meetings via Recall, resolution hardening (Splink + merge-confirm UI),
+and intelligence/surfacing — build on this spine.

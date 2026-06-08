@@ -71,7 +71,10 @@ class SyncCursor(Base, TimestampMixin):
     sync_token: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     # Push-channel bookkeeping (Phase 2/3): channel id + expiry for renewal cron.
+    # channel_resource_id is the Calendar push channel's resourceId, needed (with
+    # channel_id) to stop a channel before re-registering.
     channel_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    channel_resource_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
     channel_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     last_full_sync_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

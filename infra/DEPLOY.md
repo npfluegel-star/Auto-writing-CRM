@@ -31,6 +31,23 @@ source of truth; push and cron poll are just nudges).
 4. **Renewal cron**: schedule `cron: renew` daily; it re-issues `watch` for channels within
    2 days of expiry.
 
+## Calendar capture (Phase 3)
+
+Same cursor-first model as Gmail, using `syncToken` (full-sync bootstrap bounded by a
+90-day `timeMin`, then incremental `events.list`, with **410 → full re-sync** recovery).
+
+1. **Sync now / cursor engine**: `POST /api/sync/calendar` (or cron `poll`) enqueues a
+   `calendar.sync`. Events upsert into `raw_calendar_event` (they mutate); cancelled events
+   are recorded but produce no interaction; attendees + organizer resolve into people/orgs.
+2. **Push (channels)**: set `GOOGLE_CALENDAR_CHANNEL_TOKEN`, then `POST /api/sync/calendar/watch`
+   registers an `events.watch` channel pointing at
+   `${PUBLIC_BASE_URL}/api/webhooks/google/calendar`. The webhook verifies the
+   `X-Goog-Channel-Token` header and syncs from the stored `syncToken` (delivery is a nudge).
+   `cron: renew` re-registers channels before expiry (stopping the old one first).
+
+Calendar `meeting` interactions appear in each person's history, and a meeting's resolved
+attendees are the candidate set used for Phase 4 transcript-speaker resolution.
+
 ## Railway setup
 
 1. Create a Postgres plugin; it injects `DATABASE_URL` (coerced to the async psycopg

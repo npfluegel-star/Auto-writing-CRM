@@ -25,17 +25,23 @@ RENEW_WITHIN = timedelta(days=2)  # renew well inside the ~7-day channel lifetim
 
 
 async def poll() -> int:
+    """Enqueue gmail.sync + calendar.sync for every connected user (push backstop)."""
     async with SessionLocal() as session:
         users = (
             await session.execute(select(AppUser).where(AppUser.google_tokens.isnot(None)))
         ).scalars().all()
         for user in users:
-            await queue.enqueue(
-                session, type="gmail.sync", payload={"user_id": str(user.id)},
-                workspace_id=user.workspace_id,
-            )
+            for job_type in ("gmail.sync", "calendar.sync"):
+                await queue.enqueue(
+                    session, type=job_type, payload={"user_id": str(user.id)},
+                    workspace_id=user.workspace_id,
+                )
         await session.commit()
         return len(users)
+
+
+# Map a cursor's source to the watch job that renews its channel.
+_WATCH_JOB = {"gmail": "gmail.watch", "calendar": "calendar.watch"}
 
 
 async def renew_channels() -> int:
@@ -44,7 +50,7 @@ async def renew_channels() -> int:
         cursors = (
             await session.execute(
                 select(SyncCursor).where(
-                    SyncCursor.source == "gmail",
+                    SyncCursor.source.in_(_WATCH_JOB.keys()),
                     (SyncCursor.channel_expires_at.is_(None))
                     | (SyncCursor.channel_expires_at <= cutoff),
                 )
@@ -62,7 +68,8 @@ async def renew_channels() -> int:
             ).scalar_one_or_none()
             if user:
                 await queue.enqueue(
-                    session, type="gmail.watch", payload={"user_id": str(user.id)},
+                    session, type=_WATCH_JOB[cursor.source],
+                    payload={"user_id": str(user.id), "calendar_id": cursor.resource_id or "primary"},
                     workspace_id=user.workspace_id,
                 )
                 count += 1

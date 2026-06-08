@@ -21,10 +21,10 @@ export default function PeoplePage() {
     load();
   }, []);
 
-  async function syncNow() {
+  async function syncNow(source: "gmail" | "calendar") {
     setSyncing(true);
     try {
-      await apiPost("/api/sync/gmail");
+      await apiPost(`/api/sync/${source}`);
     } finally {
       setSyncing(false);
     }
@@ -34,9 +34,14 @@ export default function PeoplePage() {
     <main style={{ maxWidth: 760 }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
         <h1>People</h1>
-        <button onClick={syncNow} disabled={syncing} style={btn}>
-          {syncing ? "Syncing…" : "Sync Gmail"}
-        </button>
+        <div style={{ display: "flex", gap: 8 }}>
+          <button onClick={() => syncNow("gmail")} disabled={syncing} style={btn}>
+            {syncing ? "Syncing…" : "Sync Gmail"}
+          </button>
+          <button onClick={() => syncNow("calendar")} disabled={syncing} style={btn}>
+            {syncing ? "Syncing…" : "Sync Calendar"}
+          </button>
+        </div>
       </div>
       {error && <p style={{ color: "#f08" }}>Not signed in or API error: {error}</p>}
       <ul style={{ listStyle: "none", padding: 0 }}>

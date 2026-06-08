@@ -20,6 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
 from app.core.db import get_session
 from app.jobs import queue
+from app.models.ops import SyncCursor
 from app.models.tenancy import AppUser
 
 logger = logging.getLogger("crm.webhooks")
@@ -59,6 +60,53 @@ async def gmail_push(
 
     await queue.enqueue(
         session, type="gmail.sync", payload={"user_id": str(user.id)}, workspace_id=user.workspace_id
+    )
+    await session.commit()
+    return Response(status_code=204)
+
+
+@router.post("/google/calendar")
+async def calendar_push(
+    request: Request,
+    session: AsyncSession = Depends(get_session),
+) -> Response:
+    """Calendar push: identify the channel, then enqueue a syncToken-based sync.
+
+    Like Gmail, the delivery is only a nudge — the stored syncToken is the source of
+    truth — so dropped/duplicate deliveries can't lose or double-write data.
+    """
+    headers = request.headers
+    expected = settings.google_calendar_channel_token
+    if expected and headers.get("x-goog-channel-token") != expected:
+        return Response(status_code=403)
+
+    # The initial handshake message carries state "sync"; nothing to do.
+    if headers.get("x-goog-resource-state") == "sync":
+        return Response(status_code=204)
+
+    channel_id = headers.get("x-goog-channel-id")
+    cursor = (
+        await session.execute(select(SyncCursor).where(SyncCursor.channel_id == channel_id))
+    ).scalar_one_or_none()
+    if cursor is None:
+        logger.warning("calendar push: no cursor for channel %s", channel_id)
+        return Response(status_code=204)
+
+    user = (
+        await session.execute(
+            select(AppUser)
+            .where(AppUser.workspace_id == cursor.workspace_id, AppUser.google_tokens.isnot(None))
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+    if user is None:
+        return Response(status_code=204)
+
+    await queue.enqueue(
+        session,
+        type="calendar.sync",
+        payload={"user_id": str(user.id), "calendar_id": cursor.resource_id or "primary"},
+        workspace_id=user.workspace_id,
     )
     await session.commit()
     return Response(status_code=204)
