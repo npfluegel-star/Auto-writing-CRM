@@ -1,0 +1,52 @@
+[project]
+name = "auto-capture-crm-backend"
+version = "0.1.0"
+description = "Auto-Capture CRM backend — ingestion + entity-resolution pipeline"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.32",
+    "sqlalchemy[asyncio]>=2.0.36",
+    "psycopg[binary]>=3.2",
+    "alembic>=1.14",
+    "pydantic>=2.10",
+    "pydantic-settings>=2.7",
+    "python-dotenv>=1.0",
+    "httpx>=0.28",
+    "itsdangerous>=2.2",
+    "authlib>=1.4",
+]
+
+[project.optional-dependencies]
+# Heavier integration/resolution deps are added in their phases to keep the
+# foundation image small. Listed here so the slots are documented.
+resolution = [
+    "rapidfuzz>=3.10",
+    "splink>=4.0",
+    "duckdb>=1.1",
+    "unidecode>=1.3",
+]
+llm = [
+    "anthropic>=0.40",
+]
+dev = [
+    "pytest>=8.3",
+    "pytest-asyncio>=0.24",
+    "ruff>=0.8",
+]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["app*"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"

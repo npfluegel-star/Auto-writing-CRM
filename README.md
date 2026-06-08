@@ -1,0 +1,55 @@
+# Auto-Capture CRM
+
+A CRM that **writes itself**. Email, calendar, and meeting transcripts are ingested
+automatically, resolved to the right person and organization, and surfaced as interaction
+history, action items, and reconnect nudges — with zero manual data entry.
+
+The CRM tables are commodity; the value is the **ingestion + entity-resolution pipeline**.
+
+## Architecture
+
+Three logical layers in one Postgres database:
+
+1. **Raw landing layer** — immutable, append-only, deduplicated on source-system IDs. The
+   system of record for *what happened*. Reprocessable.
+2. **Core CRM layer** — resolved, deduplicated, normalized data the UI reads. Every
+   interaction carries a backpointer to the raw row it came from (the audit trail).
+3. **Ops layer** — the plumbing: a Postgres-backed job queue and incremental-sync cursors.
+   Orchestration is deterministic code; the LLM is called *inside* jobs for judgment only.
+
+See `/root/.claude/plans/swirling-churning-narwhal.md` (the implementation plan) for the full
+design and phased build sequence.
+
+## Repository layout
+
+```
+/backend     FastAPI app, SQLAlchemy models, Alembic migrations, workers, integrations
+/frontend    Next.js (App Router) UI
+/desktop     Tauri + Recall.ai Desktop Recording SDK host (Phase 4)
+/infra       Railway config, cron definitions, deploy docs
+```
+
+## Process model (Railway)
+
+- **web** — FastAPI API service (`uvicorn app.main:app`).
+- **worker** — always-on process draining the Postgres job queue (`python -m app.jobs.worker`).
+- **cron** — scheduled polling (Gmail/Calendar backstop) + push-channel renewal.
+
+## Local development
+
+See `infra/DEPLOY.md`. In short:
+
+```bash
+cd backend
+cp ../.env.example .env        # fill in values
+uv sync                        # or: pip install -e .
+alembic upgrade head
+uvicorn app.main:app --reload  # web
+python -m app.jobs.worker      # worker (separate shell)
+```
+
+## Status
+
+Phase 1 (Foundation) is implemented: three-layer schema, workspace/user model + Google OAuth,
+the job queue + worker loop, and the deployable web/worker skeleton. Subsequent phases (email
+ingest, calendar, meetings, resolution hardening, intelligence) build on this spine.
