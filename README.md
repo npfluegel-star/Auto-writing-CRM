@@ -50,6 +50,14 @@ python -m app.jobs.worker      # worker (separate shell)
 
 ## Status
 
-Phase 1 (Foundation) is implemented: three-layer schema, workspace/user model + Google OAuth,
-the job queue + worker loop, and the deployable web/worker skeleton. Subsequent phases (email
-ingest, calendar, meetings, resolution hardening, intelligence) build on this spine.
+- **Phase 1 — Foundation** ✅ three-layer schema (incl. the reversible/auditable
+  entity-resolution model), workspace/user + Google OAuth, the Postgres job queue + worker,
+  and the deployable web/worker skeleton.
+- **Phase 2 — Email vertical slice** ✅ the full pipeline on Gmail: cursor engine
+  (full-sync bootstrap + incremental `history.list` with 404 → full-sync fallback) plus
+  Pub/Sub push and a cron backstop; `extract` (Anthropic forced tool-use) → `resolve`
+  (deterministic email/domain anchoring) → `write` (interaction + participants + action
+  items, with raw backpointers); and a minimal people/profile UI.
+
+Subsequent phases — calendar ingest, meetings via Recall, resolution hardening (Splink +
+merge-confirm UI), and intelligence/surfacing — build on this spine.

@@ -8,10 +8,28 @@ Two long-running services plus scheduled cron, all from the `backend/` directory
 |---|---|---|
 | `web` | `uvicorn app.main:app --host 0.0.0.0 --port $PORT` | FastAPI API + OAuth + webhooks |
 | `worker` | `python -m app.jobs.worker` | Drains the Postgres job queue |
-| `cron` | (later) poll backstop + push-channel renewal | Phase 2/3 |
+| `cron: poll` | `python -m app.jobs.cron poll` | Backstop: enqueue `gmail.sync` for all users |
+| `cron: renew` | `python -m app.jobs.cron renew-channels` | Re-issue Gmail `watch` before channel expiry |
 
 Process types are declared in `backend/Procfile`. The `web` service also runs
 `alembic upgrade head` on deploy (see `backend/railway.json`).
+
+## Gmail capture (Phase 2)
+
+Capture is **push-enabled, layered on the poll/cursor engine** (the cursor is always the
+source of truth; push and cron poll are just nudges).
+
+1. **OAuth**: register the redirect URI `${PUBLIC_BASE_URL}/api/auth/google/callback` and
+   set `GOOGLE_CLIENT_ID/SECRET`. Visit `/api/auth/google/login` to connect Gmail.
+2. **Sync now / cursor engine**: `POST /api/sync/gmail` (or the cron `poll`) enqueues a
+   `gmail.sync`. First run does a bounded full backfill (`newer_than:90d`) and anchors the
+   `historyId`; later runs are incremental, with a 404 → full-sync fallback.
+3. **Push (Pub/Sub)**: create a topic, grant `gmail-api-push@system.gserviceaccount.com`
+   the Publisher role, and create a **push subscription** whose endpoint is
+   `${PUBLIC_BASE_URL}/api/webhooks/google/gmail?token=${GOOGLE_PUBSUB_VERIFICATION_TOKEN}`.
+   Set `GMAIL_PUBSUB_TOPIC` and call `POST /api/sync/gmail/watch` to register the channel.
+4. **Renewal cron**: schedule `cron: renew` daily; it re-issues `watch` for channels within
+   2 days of expiry.
 
 ## Railway setup
 
@@ -53,4 +71,16 @@ curl localhost:8000/health/db        # {"status":"ok","db":"ok"}
 curl -X POST localhost:8000/api/dev/enqueue-noop   # returns a job_id (status: queued)
 # the worker logs "noop job <id> ran"; then:
 curl localhost:8000/api/dev/jobs     # the job shows status: done
+```
+
+## Verify the email slice (Phase 2)
+
+```bash
+# With Postgres running and TEST_DATABASE_URL set, the slice is covered by:
+TEST_DATABASE_URL=postgresql+psycopg://... pytest -q
+#   tests/test_pipeline.py     extract -> resolve -> write, free-mail skip, idempotency
+#   tests/test_sync_fallback.py expired historyId -> full re-sync recovery
+#   tests/test_gmail_parse.py / test_normalize.py  pure parsing + normalization
+
+# Live: connect Gmail, then POST /api/sync/gmail and watch people populate at /people.
 ```

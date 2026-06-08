@@ -44,6 +44,10 @@ class Settings(BaseSettings):
     google_client_id: str = Field(default="")
     google_client_secret: str = Field(default="")
 
+    # Google push (Pub/Sub) — Phase 2/3
+    gmail_pubsub_topic: str = Field(default="")  # projects/<proj>/topics/<topic>
+    google_pubsub_verification_token: str = Field(default="")
+
     # Anthropic (Phase 2)
     anthropic_api_key: str = Field(default="")
     anthropic_extraction_model: str = Field(default="claude-haiku-4-5")

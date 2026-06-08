@@ -6,31 +6,11 @@ LOCKED``). Set ``TEST_DATABASE_URL`` to run them; otherwise they are skipped.
 
 from __future__ import annotations
 
-import os
-
-import pytest
-from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
-
-from app.core.config import _coerce_async_dsn
-from app.core.db import Base
 from app.jobs import queue
 from app.jobs.handlers import handle_noop
+from tests.conftest import requires_db
 
-TEST_DB = os.getenv("TEST_DATABASE_URL")
-pytestmark = pytest.mark.skipif(not TEST_DB, reason="TEST_DATABASE_URL not set")
-
-
-@pytest.fixture
-async def session_factory():
-    engine = create_async_engine(_coerce_async_dsn(TEST_DB))
-    async with engine.begin() as conn:
-        for ext in ("citext", "pg_trgm", "fuzzystrmatch"):
-            await conn.exec_driver_sql(f"CREATE EXTENSION IF NOT EXISTS {ext}")
-        await conn.run_sync(Base.metadata.create_all)
-    yield async_sessionmaker(engine, expire_on_commit=False)
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.drop_all)
-    await engine.dispose()
+pytestmark = requires_db
 
 
 async def test_enqueue_claim_complete(session_factory):
