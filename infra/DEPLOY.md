@@ -69,6 +69,19 @@ the backend handles everything after upload.
 The desktop app attaches `{ workspace_id, user_id }` recording metadata so the webhook can
 map a recording back to its owner; see `desktop/README.md`.
 
+## Resolution hardening (Phase 5)
+
+- **Duplicate scan**: `POST /api/resolution/scan` (body `{auto_merge: bool}`) enqueues
+  `resolution.scan`, which blocks trigram-similar people, scores each pair with the
+  Fellegi-Sunter model, auto-merges the high band (reversibly) and queues the mid band.
+  Run it after a sync, or on a cron.
+- **Merge queue UI**: `/merge-candidates` — confirm (reversible merge), reject (suppresses
+  re-suggestion), or undo a prior merge via `POST /api/merges/{id}/undo`.
+- **Tuning knobs**: `resolution/scoring.py` (`PRIOR_MATCH`, per-feature m/u weights) and
+  `resolution/decide.py` (`AUTO_THRESHOLD`, `CONFIRM_THRESHOLD`).
+- **Enrichment**: set `HARMONIC_API_KEY`, then enqueue `enrich.organization` /
+  `enrich.person`; results land in the `enrichment` JSONB column. No key → no-op.
+
 ## Railway setup
 
 1. Create a Postgres plugin; it injects `DATABASE_URL` (coerced to the async psycopg

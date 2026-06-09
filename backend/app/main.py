@@ -9,7 +9,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.sessions import SessionMiddleware
 
-from app.api import auth, dev, health, people, sync, webhooks
+from app.api import auth, dev, health, merge, people, sync, webhooks
 from app.core.config import settings
 
 app = FastAPI(title="Auto-Capture CRM", version="0.1.0")
@@ -36,6 +36,7 @@ app.include_router(dev.router)
 app.include_router(people.router)
 app.include_router(sync.router)
 app.include_router(webhooks.router)
+app.include_router(merge.router)
 
 
 @app.get("/")

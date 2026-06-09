@@ -42,3 +42,28 @@ export type PersonDetail = PersonSummary & {
   emails: string[];
   interactions: Interaction[];
 };
+
+export type PersonBrief = {
+  id: string;
+  display_name: string | null;
+  primary_email: string | null;
+};
+
+export type MergeCandidate = {
+  id: string;
+  score: number;
+  signals: Record<string, unknown> | null;
+  person_low: PersonBrief;
+  person_high: PersonBrief;
+};
+
+export async function apiPostBody<T>(path: string, body: unknown): Promise<T> {
+  const res = await fetch(`${API_BASE}${path}`, {
+    method: "POST",
+    credentials: "include",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
+  return res.json() as Promise<T>;
+}

@@ -73,5 +73,19 @@ python -m app.jobs.worker      # worker (separate shell)
   posture), stamping `audio_deleted_at`. A thin `desktop/` Tauri scaffold hosts the Recall
   Desktop SDK and attaches workspace/user metadata.
 
-Subsequent phases — resolution hardening (Splink + merge-confirm UI) and
-intelligence/surfacing — build on this spine.
+- **Phase 5 — Resolution hardening** ✅ a probabilistic match layer and the human-confirm
+  loop. An in-house **Fellegi-Sunter** scorer (the same model Splink implements:
+  per-feature match/unmatch weights, term-frequency adjustment, log-Bayes-factor sum →
+  probability) runs over `pg_trgm`-blocked candidates and routes pairs three ways
+  (auto-merge / confirm queue / no-match). Name agreement *alone* never auto-merges —
+  auto requires a corroborating signal. **Merges are fully reversible** (the merged row is
+  never destroyed; every repointed row id is logged for exact un-merge), surfaced through a
+  merge-confirm UI. Harmonic enrichment is wired in, gated behind a key.
+
+  *Why in-house Fellegi-Sunter instead of Splink:* resolution here is incremental (one
+  record vs. a small blocked set), where Splink's batch/EM design is awkward; the in-house
+  scorer is dependency-light, tunable, and unit-testable. Splink remains the right tool for
+  periodic offline whole-dataset dedup.
+
+Subsequent work — Phase 6 intelligence/surfacing (nudges, semantic search, intro tracker) —
+builds on this spine.

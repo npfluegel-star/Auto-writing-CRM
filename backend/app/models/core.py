@@ -63,6 +63,11 @@ class Organization(Base, TimestampMixin, OwnedMixin):
 
 class Person(Base, TimestampMixin, OwnedMixin):
     __tablename__ = "person"
+    __table_args__ = (
+        # Trigram index for fuzzy candidate blocking on names (Phase 5 resolution).
+        Index("ix_person_name_trgm", "display_name", postgresql_using="gin",
+              postgresql_ops={"display_name": "gin_trgm_ops"}),
+    )
 
     id: Mapped[uuid.UUID] = uuid_pk()
     display_name: Mapped[str | None] = mapped_column(String(300), nullable=True)
@@ -75,6 +80,12 @@ class Person(Base, TimestampMixin, OwnedMixin):
     # Refreshed on every write; drives reconnect nudges (Phase 6).
     last_interaction_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True, index=True
+    )
+
+    # When two people are merged, the non-surviving row keeps merged_into_id pointing at
+    # the survivor (reversible — the row is never destroyed). Reads exclude merged rows.
+    merged_into_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("person.id", ondelete="SET NULL"), nullable=True, index=True
     )
 
 
@@ -197,6 +208,34 @@ class MergeEvent(Base, TimestampMixin, WorkspaceMixin):
     signals: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
     decided_by: Mapped[str] = mapped_column(String(64), nullable=False, default="system")
     undone_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class MergeCandidate(Base, TimestampMixin, WorkspaceMixin):
+    """A scored duplicate-person pair awaiting human confirmation (the merge queue).
+
+    Created when probabilistic scoring lands in the mid 'confirm' band. Confirming
+    performs a reversible merge; rejecting records a not-a-match so the pair is not
+    re-suggested.
+    """
+
+    __tablename__ = "merge_candidate"
+    __table_args__ = (
+        UniqueConstraint("workspace_id", "person_low_id", "person_high_id", name="uq_merge_candidate_pair"),
+    )
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    # Ordered (low, high) by UUID so a pair is stored once regardless of discovery order.
+    person_low_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("person.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    person_high_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("person.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    score: Mapped[float] = mapped_column(Float, nullable=False)
+    signals: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="pending", index=True)
+    # Set when confirmed, linking to the reversible merge that was performed.
+    merge_event_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
 
 
 # --------------------------------------------------------------------------- #

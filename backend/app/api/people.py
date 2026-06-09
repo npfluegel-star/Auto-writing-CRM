@@ -35,7 +35,7 @@ async def list_people(
         await session.execute(
             select(Person, Organization.name)
             .outerjoin(Organization, Person.organization_id == Organization.id)
-            .where(Person.workspace_id == user.workspace_id)
+            .where(Person.workspace_id == user.workspace_id, Person.merged_into_id.is_(None))
             .order_by(desc(Person.last_interaction_at).nulls_last())
             .limit(500)
         )
