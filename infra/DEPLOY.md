@@ -48,6 +48,27 @@ Same cursor-first model as Gmail, using `syncToken` (full-sync bootstrap bounded
 Calendar `meeting` interactions appear in each person's history, and a meeting's resolved
 attendees are the candidate set used for Phase 4 transcript-speaker resolution.
 
+## Meetings via Recall.ai (Phase 4)
+
+Capture runs in the `desktop/` Tauri host (Recall Desktop SDK, no bot joins the call);
+the backend handles everything after upload.
+
+1. **Webhook**: in the Recall webhooks dashboard, point a Svix endpoint at
+   `${PUBLIC_BASE_URL}/api/webhooks/recall` and set `RECALL_WEBHOOK_SECRET` to its signing
+   secret (`whsec_...`). The endpoint verifies the `webhook-id`/`webhook-timestamp`/
+   `webhook-signature` headers over the raw body.
+2. **Config**: set `RECALL_API_KEY` and `RECALL_API_BASE` (your region, e.g.
+   `https://us-east-1.recall.ai`).
+3. **Flow**: `sdk_upload.complete` / `transcript.done` → `recall.ingest` (lands
+   `raw_recording`) → on confirmed transcript, `recall.process` (resolve speakers vs the
+   calendar candidate set, write the `meeting` interaction) **and** `recall.purge_audio`.
+4. **Audio lifecycle**: `recall.purge_audio` deletes the Recall media **only** when
+   `transcript_status == done` and the transcript is stored, then stamps `audio_deleted_at`.
+   Audio is never retained long-term (Granola posture).
+
+The desktop app attaches `{ workspace_id, user_id }` recording metadata so the webhook can
+map a recording back to its owner; see `desktop/README.md`.
+
 ## Railway setup
 
 1. Create a Postgres plugin; it injects `DATABASE_URL` (coerced to the async psycopg

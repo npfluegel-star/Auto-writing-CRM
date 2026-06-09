@@ -20,12 +20,21 @@ from datetime import datetime, timezone
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from datetime import timedelta
+
 from app.integrations.calendar import ParsedCalendarEvent
 from app.integrations.gmail import ParsedEmail
-from app.models.core import PersonMention, ResolutionDecision
-from app.models.raw import RawCalendarEvent, RawEmail
+from app.integrations.recall import ParsedTranscript
+from app.models.core import (
+    Interaction,
+    InteractionParticipant,
+    Person,
+    PersonMention,
+    ResolutionDecision,
+)
+from app.models.raw import RawCalendarEvent, RawEmail, RawRecording
 from app.resolution.deterministic import get_or_create_person
-from app.resolution.normalize import normalize_email
+from app.resolution.normalize import normalize_email, normalize_name
 
 # An observed address to resolve: (role, observed_name, observed_email).
 Address = tuple[str, str | None, str | None]
@@ -151,6 +160,123 @@ async def resolve_email_participants(
         addresses=addresses,
         owner_user_id=owner_user_id,
     )
+
+
+async def find_meeting_candidate_set(
+    session: AsyncSession,
+    *,
+    workspace_id: uuid.UUID,
+    around: datetime | None,
+    window: timedelta = timedelta(hours=3),
+) -> dict[str, uuid.UUID]:
+    """Return ``{normalized_name: person_id}`` of attendees of the calendar meeting
+    closest in time to a recording — the bounded candidate set for name-only speakers.
+
+    Names that map to more than one person within the set are dropped (ambiguous), so a
+    name-only speaker never resolves to the wrong person.
+    """
+    if around is None:
+        return {}
+
+    interactions = (
+        await session.execute(
+            select(Interaction).where(
+                Interaction.workspace_id == workspace_id,
+                Interaction.type == "meeting",
+                Interaction.raw_table == "raw_calendar_event",
+                Interaction.occurred_at.isnot(None),
+                Interaction.occurred_at >= around - window,
+                Interaction.occurred_at <= around + window,
+            )
+        )
+    ).scalars().all()
+    if not interactions:
+        return {}
+
+    # Closest meeting by start time.
+    best = min(interactions, key=lambda i: abs((i.occurred_at - around).total_seconds()))
+
+    person_ids = (
+        await session.execute(
+            select(InteractionParticipant.person_id).where(
+                InteractionParticipant.interaction_id == best.id
+            )
+        )
+    ).scalars().all()
+
+    name_to_ids: dict[str, set[uuid.UUID]] = {}
+    for pid in person_ids:
+        person = await session.get(Person, pid)
+        norm = normalize_name(person.display_name) if person else None
+        if norm:
+            name_to_ids.setdefault(norm, set()).add(pid)
+
+    return {name: next(iter(ids)) for name, ids in name_to_ids.items() if len(ids) == 1}
+
+
+async def resolve_transcript_speakers(
+    session: AsyncSession,
+    *,
+    raw_recording: RawRecording,
+    parsed: ParsedTranscript,
+    candidate_set: dict[str, uuid.UUID],
+    owner_user_id: uuid.UUID | None,
+) -> list[ResolvedParticipant]:
+    """Resolve transcript speakers, role ``speaker``.
+
+    Email-anchored speakers resolve deterministically (Recall supplies participant
+    emails). Name-only speakers resolve **only** against the bounded calendar-attendee
+    candidate set, and only on a unique match — otherwise they stay as unresolved
+    mentions for the confirm queue. A bare spoken name never auto-creates a person.
+    """
+    participants: dict[tuple[uuid.UUID, str], ResolvedParticipant] = {}
+
+    for speaker in parsed.speakers:
+        norm_email = normalize_email(speaker.email)
+        mention = await _get_or_create_mention(
+            session,
+            workspace_id=raw_recording.workspace_id,
+            raw_table="raw_recording",
+            raw_id=raw_recording.id,
+            role="speaker",
+            observed_name=speaker.name,
+            observed_email=norm_email,
+        )
+
+        person_id: uuid.UUID | None = mention.resolved_person_id
+        method: str | None = None
+        signals: dict = {}
+
+        if person_id is None and norm_email:
+            result = await get_or_create_person(
+                session, workspace_id=raw_recording.workspace_id, email=norm_email,
+                observed_name=speaker.name, owner_user_id=owner_user_id,
+            )
+            person_id, method = result.entity_id, result.method
+            signals = {"email": norm_email}
+        elif person_id is None and speaker.name:
+            match = candidate_set.get(normalize_name(speaker.name) or "")
+            if match is not None:
+                person_id, method = match, "probabilistic"
+                signals = {"name": speaker.name, "candidate_set_size": len(candidate_set)}
+
+        if person_id is not None and method is not None and mention.resolved_person_id is None:
+            mention.resolved_person_id = person_id
+            session.add(
+                ResolutionDecision(
+                    workspace_id=raw_recording.workspace_id, mention_type="person",
+                    mention_id=mention.id, entity_id=person_id, method=method,
+                    signals={**signals, "role": "speaker"}, decided_by="system", decided_at=_now(),
+                )
+            )
+            await session.flush()
+
+        if mention.resolved_person_id is not None:
+            participants[(mention.resolved_person_id, "speaker")] = ResolvedParticipant(
+                person_id=mention.resolved_person_id, role="speaker"
+            )
+
+    return list(participants.values())
 
 
 async def resolve_calendar_participants(

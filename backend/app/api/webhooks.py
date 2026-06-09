@@ -19,6 +19,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.db import get_session
+from app.integrations.recall import (
+    EVENT_TRANSCRIPT_DONE,
+    EVENT_TRANSCRIPT_FAILED,
+    EVENT_UPLOAD_COMPLETE,
+    verify_svix_signature,
+)
 from app.jobs import queue
 from app.models.ops import SyncCursor
 from app.models.tenancy import AppUser
@@ -107,6 +113,65 @@ async def calendar_push(
         type="calendar.sync",
         payload={"user_id": str(user.id), "calendar_id": cursor.resource_id or "primary"},
         workspace_id=user.workspace_id,
+    )
+    await session.commit()
+    return Response(status_code=204)
+
+
+_RECALL_EVENTS = {EVENT_UPLOAD_COMPLETE, EVENT_TRANSCRIPT_DONE, EVENT_TRANSCRIPT_FAILED}
+
+
+@router.post("/recall")
+async def recall_webhook(
+    request: Request,
+    session: AsyncSession = Depends(get_session),
+) -> Response:
+    """Recall recording/transcript webhook (Svix-signed).
+
+    Verifies the signature over the raw body, then enqueues ``recall.ingest`` carrying
+    the recording/transcript ids and any metadata the desktop app attached (which maps
+    the recording to a workspace/user). The ingest job is the source of truth — the
+    webhook is just the trigger.
+    """
+    raw_body = await request.body()
+    if settings.recall_webhook_secret and not verify_svix_signature(
+        secret=settings.recall_webhook_secret,
+        webhook_id=request.headers.get("webhook-id", ""),
+        webhook_timestamp=request.headers.get("webhook-timestamp", ""),
+        signature_header=request.headers.get("webhook-signature", ""),
+        body=raw_body,
+    ):
+        return Response(status_code=403)
+
+    try:
+        body = json.loads(raw_body)
+    except (ValueError, json.JSONDecodeError):
+        return Response(status_code=204)
+
+    event = body.get("event") or body.get("type")
+    if event not in _RECALL_EVENTS:
+        return Response(status_code=204)  # ack events we don't act on
+
+    data = body.get("data") or {}
+    recording = data.get("recording") or {}
+    recording_id = recording.get("id") or data.get("recording_id") or data.get("id")
+    if not recording_id:
+        return Response(status_code=204)
+    metadata = recording.get("metadata") or data.get("metadata") or {}
+
+    await queue.enqueue(
+        session,
+        type="recall.ingest",
+        payload={
+            "recording_id": recording_id,
+            "event": event,
+            "transcript_id": (data.get("transcript") or {}).get("id"),
+            "started_at": recording.get("started_at") or data.get("started_at"),
+            "title": (recording.get("meeting_metadata") or {}).get("title"),
+            "user_id": metadata.get("user_id"),
+            "workspace_id": metadata.get("workspace_id"),
+        },
+        workspace_id=None,
     )
     await session.commit()
     return Response(status_code=204)

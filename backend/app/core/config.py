@@ -56,7 +56,8 @@ class Settings(BaseSettings):
 
     # Recall.ai (Phase 4)
     recall_api_key: str = Field(default="")
-    recall_webhook_secret: str = Field(default="")
+    recall_api_base: str = Field(default="https://us-east-1.recall.ai")
+    recall_webhook_secret: str = Field(default="")  # Svix signing secret (whsec_...)
 
     # Harmonic (Phase 5)
     harmonic_api_key: str = Field(default="")

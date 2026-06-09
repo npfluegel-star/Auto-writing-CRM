@@ -65,5 +65,13 @@ python -m app.jobs.worker      # worker (separate shell)
   layer, and organizer + attendees resolve into people/orgs as `meeting` interactions —
   the attendee set being the candidate pool for Phase 4 transcript-speaker resolution.
 
-Subsequent phases — meetings via Recall, resolution hardening (Splink + merge-confirm UI),
-and intelligence/surfacing — build on this spine.
+- **Phase 4 — Meetings via Recall.ai** ✅ Svix-verified recording webhook →
+  `recall.ingest` → `recall.process` (transcript-speaker resolution against the calendar
+  attendee candidate set: email-anchored speakers resolve deterministically, name-only
+  speakers only on a unique candidate match, never auto-created) → `meeting` interaction.
+  Audio is purged at Recall **only after** the transcript is confirmed stored (Granola
+  posture), stamping `audio_deleted_at`. A thin `desktop/` Tauri scaffold hosts the Recall
+  Desktop SDK and attaches workspace/user metadata.
+
+Subsequent phases — resolution hardening (Splink + merge-confirm UI) and
+intelligence/surfacing — build on this spine.

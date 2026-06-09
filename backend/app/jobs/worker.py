@@ -16,7 +16,7 @@ from app.core.config import settings
 from app.core.db import SessionLocal
 
 # Importing handler modules registers them as a side effect.
-from app.jobs import calendar_jobs, email_jobs, handlers  # noqa: F401
+from app.jobs import calendar_jobs, email_jobs, handlers, recall_jobs  # noqa: F401
 from app.jobs import queue
 from app.jobs.registry import get_handler, registered_types
 
