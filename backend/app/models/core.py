@@ -31,7 +31,9 @@ from sqlalchemy import (
 )
 from sqlalchemy.dialects.postgresql import CITEXT, JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
+from pgvector.sqlalchemy import Vector
 
+from app.core.config import EMBEDDING_DIM
 from app.core.db import Base
 from app.models.base import OwnedMixin, TimestampMixin, WorkspaceMixin, uuid_pk
 
@@ -328,3 +330,31 @@ class Intro(Base, TimestampMixin, OwnedMixin):
     )
     note: Mapped[str | None] = mapped_column(Text, nullable=True)
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="open")
+
+
+# --------------------------------------------------------------------------- #
+# Semantic search (Phase 6)
+# --------------------------------------------------------------------------- #
+class DocumentEmbedding(Base, TimestampMixin, WorkspaceMixin):
+    """A vector embedding of a chunk of raw content (email body / transcript / event).
+
+    Points back to the raw row so a search hit can be traced to its source and joined to
+    the resolved interaction. Idempotent on (raw_table, raw_id, chunk_index).
+    """
+
+    __tablename__ = "document_embedding"
+    __table_args__ = (
+        UniqueConstraint("workspace_id", "raw_table", "raw_id", "chunk_index",
+                         name="uq_document_embedding_chunk"),
+        # HNSW index for fast cosine ANN search.
+        Index("ix_document_embedding_vec", "embedding", postgresql_using="hnsw",
+              postgresql_with={"m": 16, "ef_construction": 64},
+              postgresql_ops={"embedding": "vector_cosine_ops"}),
+    )
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    raw_table: Mapped[str] = mapped_column(String(64), nullable=False)
+    raw_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    chunk_index: Mapped[int] = mapped_column(default=0, nullable=False)
+    content: Mapped[str] = mapped_column(Text, nullable=False)
+    embedding: Mapped[list[float]] = mapped_column(Vector(EMBEDDING_DIM), nullable=False)

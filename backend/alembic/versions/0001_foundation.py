@@ -27,7 +27,7 @@ down_revision = None
 branch_labels = None
 depends_on = None
 
-EXTENSIONS = ("citext", "pg_trgm", "fuzzystrmatch")
+EXTENSIONS = ("citext", "pg_trgm", "fuzzystrmatch", "vector")
 
 
 def upgrade() -> None:

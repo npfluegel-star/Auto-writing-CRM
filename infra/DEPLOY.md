@@ -82,6 +82,19 @@ map a recording back to its owner; see `desktop/README.md`.
 - **Enrichment**: set `HARMONIC_API_KEY`, then enqueue `enrich.organization` /
   `enrich.person`; results land in the `enrichment` JSONB column. No key → no-op.
 
+## Intelligence & surfacing (Phase 6)
+
+- **Semantic search**: needs the `vector` extension (in the 0001 baseline; Railway Postgres
+  supports pgvector). Set `VOYAGE_API_KEY` for real embeddings (`voyage-3`, 1024-d) — with
+  no key a deterministic non-semantic fallback runs so the infra works in dev/CI. Each
+  interaction write enqueues `embed.raw`; query via `POST /api/search {query, k}`.
+  Embedding dimension is fixed at `EMBEDDING_DIM` (1024) — changing it needs a migration.
+- **Reconnect nudges**: `GET /api/nudges?days=30` (UI at `/nudges`) — stale relationships
+  ranked oldest-first with an interaction-count strength.
+- **Action items (Loop)**: `GET /api/action-items?status=open`, `PATCH /api/action-items/{id}`
+  (UI at `/action-items`).
+- **Intro tracker**: `GET/POST /api/intros`, `PATCH /api/intros/{id}`.
+
 ## Railway setup
 
 1. Create a Postgres plugin; it injects `DATABASE_URL` (coerced to the async psycopg

@@ -23,7 +23,7 @@ requires_db = pytest.mark.skipif(not TEST_DB, reason="TEST_DATABASE_URL not set"
 async def session_factory():
     engine = create_async_engine(_coerce_async_dsn(TEST_DB))
     async with engine.begin() as conn:
-        for ext in ("citext", "pg_trgm", "fuzzystrmatch"):
+        for ext in ("citext", "pg_trgm", "fuzzystrmatch", "vector"):
             await conn.exec_driver_sql(f"CREATE EXTENSION IF NOT EXISTS {ext}")
         await conn.run_sync(Base.metadata.create_all)
     yield async_sessionmaker(engine, expire_on_commit=False)

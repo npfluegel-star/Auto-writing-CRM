@@ -57,6 +57,47 @@ export type MergeCandidate = {
   person_high: PersonBrief;
 };
 
+export type SearchResult = {
+  score: number;
+  snippet: string;
+  source: string;
+  interaction: {
+    id: string;
+    type: string;
+    subject: string | null;
+    summary: string | null;
+    occurred_at: string | null;
+  } | null;
+};
+
+export type Nudge = {
+  id: string;
+  display_name: string | null;
+  primary_email: string | null;
+  last_interaction_at: string | null;
+  days_since: number;
+  strength: number;
+};
+
+export type ActionItemRow = {
+  id: string;
+  description: string;
+  due_date: string | null;
+  status: string;
+  interaction_subject: string | null;
+};
+
+export async function apiPatch<T>(path: string, body: unknown): Promise<T> {
+  const res = await fetch(`${API_BASE}${path}`, {
+    method: "PATCH",
+    credentials: "include",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
+  return res.json() as Promise<T>;
+}
+
 export async function apiPostBody<T>(path: string, body: unknown): Promise<T> {
   const res = await fetch(`${API_BASE}${path}`, {
     method: "POST",

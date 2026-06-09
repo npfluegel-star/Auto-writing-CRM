@@ -264,4 +264,7 @@ async def handle_email_process(session: AsyncSession, job: Job) -> None:
         participants=participants,
     )
     raw.processed_at = _now()
+    from app.jobs.embedding_jobs import enqueue_embedding
+
+    await enqueue_embedding(session, workspace_id=raw.workspace_id, raw_table="raw_email", raw_id=raw.id)
     await session.flush()

@@ -62,6 +62,13 @@ class Settings(BaseSettings):
     # Harmonic (Phase 5)
     harmonic_api_key: str = Field(default="")
 
+    # Embeddings / semantic search (Phase 6)
+    voyage_api_key: str = Field(default="")
+    embedding_model: str = Field(default="voyage-3")
+
+    # Reconnect nudges (Phase 6): default staleness threshold in days.
+    nudge_default_days: int = Field(default=30)
+
     @field_validator("database_url")
     @classmethod
     def _normalize_db_url(cls, v: str) -> str:
@@ -78,6 +85,11 @@ class Settings(BaseSettings):
     @property
     def is_production(self) -> bool:
         return self.app_env.lower() == "production"
+
+
+# Fixed embedding dimension. Must match the pgvector column width; changing it requires a
+# migration. voyage-3 emits 1024-d vectors; the dev fallback matches.
+EMBEDDING_DIM = 1024
 
 
 @lru_cache

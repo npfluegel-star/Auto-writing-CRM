@@ -24,10 +24,19 @@ export default async function Home() {
           Connect Google →
         </a>
       </p>
-      <p style={{ color: "#6b7280", fontSize: 14, marginTop: "3rem" }}>
-        Phase 1 foundation. People, interaction history, and the confirm queue arrive in
-        later phases.
-      </p>
+      <nav style={{ display: "flex", gap: 16, marginTop: "2rem", flexWrap: "wrap" }}>
+        {[
+          ["People", "/people"],
+          ["Search", "/search"],
+          ["Nudges", "/nudges"],
+          ["Action items", "/action-items"],
+          ["Merge queue", "/merge-candidates"],
+        ].map(([label, href]) => (
+          <a key={href} href={href} style={{ color: "#6ea8fe", textDecoration: "none" }}>
+            {label}
+          </a>
+        ))}
+      </nav>
     </main>
   );
 }

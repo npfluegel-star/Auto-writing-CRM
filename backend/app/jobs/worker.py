@@ -19,6 +19,7 @@ from app.core.db import SessionLocal
 from app.jobs import (  # noqa: F401
     calendar_jobs,
     email_jobs,
+    embedding_jobs,
     handlers,
     recall_jobs,
     resolution_jobs,
